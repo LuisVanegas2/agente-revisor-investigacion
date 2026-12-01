@@ -142,9 +142,28 @@ class Manejador(BaseHTTPRequestHandler):
                     return True
             except Exception:
                 pass
+        self._descartar_cuerpo()
         self._enviar(401, _error("Se necesita la contraseña de acceso."),
                      extra={"WWW-Authenticate": 'Basic realm="Agente revisor", charset="UTF-8"'})
         return False
+
+    def _descartar_cuerpo(self) -> None:
+        """Lee y descarta el cuerpo de un POST que se va a rechazar. Si es demasiado grande para leerlo,
+        se cierra la conexión después de responder."""
+        if self.command != "POST":
+            return
+        try:
+            pendiente = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            pendiente = 0
+        if pendiente > 2 * LIMITE_BYTES:
+            self.close_connection = True
+            return
+        while pendiente > 0:
+            trozo = self.rfile.read(min(pendiente, 1024 * 1024))
+            if not trozo:
+                break
+            pendiente -= len(trozo)
 
     def _ip(self) -> str:
         reenviada = self.headers.get("X-Forwarded-For", "")
@@ -196,12 +215,17 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):  # noqa: N802
         if not self._autorizado():
             return
+        # En cada rechazo se lee primero lo que envió el navegador; si no, puede ver la conexión cortada
+        # (sobre todo en Windows) en lugar del mensaje de error.
         if self.path != "/revisar":
+            self._descartar_cuerpo()
             return self._enviar(404, _error("Página no encontrada."))
         if not self._dentro_del_limite():
+            self._descartar_cuerpo()
             return self._enviar(429, _error("Llegaste al límite de revisiones por hora. Intenta más tarde."))
         largo = int(self.headers.get("Content-Length", 0))
         if largo > LIMITE_BYTES:
+            self._descartar_cuerpo()
             return self._enviar(413, _error("El archivo es demasiado grande (máximo 25 MB)."))
         cuerpo = self.rfile.read(largo)
         msg = BytesParser(policy=default).parsebytes(
