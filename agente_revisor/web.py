@@ -38,9 +38,7 @@ main{max-width:760px;margin:1.5rem auto;padding:0 1rem}
 .zona{display:block;border:2px dashed #9fb3c6;border-radius:12px;padding:1.6rem;text-align:center;cursor:pointer;transition:.15s}
 .zona:hover,.zona.sobre{background:#eef6f4;border-color:var(--acento)}
 .zona input{display:none}.zona b{display:block;font-size:1.05rem;margin-bottom:.3rem}.zona span{color:var(--suave)}
-.opciones label{display:flex;gap:.5rem;align-items:center}
-.opcional{display:block;margin-top:.8rem;font-size:.92rem;color:var(--suave)}.opcional input{margin-top:.3rem;display:block}
-#nombre{margin-top:.6rem;color:var(--acento2);font-weight:600}
+.opciones label{display:flex;gap:.5rem;align-items:center}#nombre{margin-top:.6rem;color:var(--acento2);font-weight:600}
 .opciones{margin:1rem 0;display:grid;gap:.4rem}
 button{background:var(--acento);color:#fff;border:0;padding:.8rem 1.4rem;border-radius:10px;font-size:1rem;cursor:pointer;width:100%}
 button:hover{background:var(--acento2)}button:disabled{background:#9fb3c6;cursor:wait}
@@ -64,7 +62,6 @@ PAGINA = """<!doctype html><html lang="es"><meta charset="utf-8">
 <label class="zona" id="zona"><input type="file" name="archivo" id="archivo" accept=".docx,.pdf" required>
 <b>Selecciona o arrastra aquí el proyecto</b><span>Formatos: Word (.docx) o PDF</span>
 <div id="nombre"></div></label>
-<label class="opcional">Cronograma (opcional, .xlsx): <input type="file" name="cronograma" accept=".xlsx"></label>
 <div class="opciones">
 <label><input type="checkbox" name="ia" value="1" {ia}> Revisión profunda con IA (coherencia y metodología)</label>
 <label><input type="checkbox" name="doi" value="1" checked> Verificar DOI de las referencias</label></div>

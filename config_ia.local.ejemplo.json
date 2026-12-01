@@ -1,0 +1,4 @@
+{
+  "_ayuda": "Copia este archivo como config_ia.local.json (junto a config_ia.json o junto al .exe) y pega tus claves. Ese archivo NO se sube a GitHub.",
+  "claves": {"anthropic": "", "openai": "", "gemini": "", "deepseek": ""}
+}

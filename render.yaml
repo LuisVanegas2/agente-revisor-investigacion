@@ -13,9 +13,11 @@ services:
         value: "10"
       - key: AGENTE_CLAVE_ACCESO      # contraseña para entrar a la página (la que tú quieras)
         sync: false
-      - key: ANTHROPIC_API_KEY        # basta con UNA de estas tres claves de IA
+      - key: ANTHROPIC_API_KEY        # basta con UNA de estas claves de IA
         sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: GEMINI_API_KEY
+        sync: false
+      - key: DEEPSEEK_API_KEY
         sync: false

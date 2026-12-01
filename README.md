@@ -62,25 +62,18 @@ python -m agente_revisor mi_proyecto.docx --formatos md,docx,html
 python -m agente_revisor --web                               # interfaz en http://127.0.0.1:8000
 ```
 
-## Cronograma (opcional)
+## Cronograma del proyecto
 
-El agente puede revisar también el cronograma del proyecto. Es opcional: si no se adjunta, el informe solo dice
-«No se adjuntó cronograma; no se evaluó» y nada más cambia.
+Si el proyecto incluye un cronograma (una tabla con actividades y semanas, como «Tabla 5. Cronograma de actividades»),
+el agente lo revisa **dentro del mismo documento** y agrega al informe una **explicación breve** (sección 9).
+Si el proyecto no trae cronograma, el informe no dice nada al respecto. Esta revisión **no cambia** la valoración de
+la rúbrica.
 
-- **Excel (.xlsx):** en la web, segundo campo «Cronograma (opcional)»; en la línea de comandos, `--cronograma ruta.xlsx`.
-  Se lee con fórmulas y con valores calculados. Si el archivo no está recalculado, se advierte y no se inventan valores.
-- **Dentro del documento:** si no se adjunta Excel pero el documento tiene una tabla de cronograma (columnas de
-  actividad y semanas), se revisa esa tabla.
-- Las columnas se detectan por el encabezado (actividad, semana de inicio/final, semanas, duración, sprint, estado,
-  responsable, % del proyecto, avance, depende de). Si no se reconocen, dice «No pude interpretar…» y no afirma nada.
-- **Comprobaciones en código:** inicio ≤ fin y semanas dentro del total; duración = fin − inicio + 1; dependencias;
-  fórmulas con error (#REF!, #DIV/0!…); porcentajes por fase que sumen 100 %; estado frente a avance; número y
-  duración de sprints, semanas totales, meta de respuestas y requisitos RF frente al documento; cobertura de objetivos
-  y fases (solo «Verificar»); sobrecarga semanal; actividades que el documento no menciona (solo «Verificar»).
-- **Con IA:** coherencia con la metodología, realismo de duraciones y vacíos evidentes. Nunca es crítico ni se
-  atribuye a la rúbrica; solo es «Importante» una contradicción numérica con celda y cita verificadas. Cada evidencia
-  es una celda (Hoja!Celda) con su contenido real. Pasa por la segunda revisión.
-- Los hallazgos del cronograma se reportan en la sección «9. Cronograma» y **no cambian** la valoración del documento.
+- Comprobaciones en código: inicio ≤ fin, duraciones, dependencias, número y duración de sprints, semanas totales,
+  requisitos RF y meta de respuestas frente al resto del documento, sobrecarga semanal y actividades que el documento
+  no menciona (estas dos últimas solo como «Verificar»).
+- Con IA: coherencia con la metodología y realismo de las duraciones; nunca es crítico ni se atribuye a la rúbrica.
+- Opcional, por línea de comandos: `--cronograma archivo.xlsx` revisa también un cronograma en Excel.
 
 ## Motores de IA (`config_ia.json`)
 
@@ -93,11 +86,21 @@ queda en `agente.log`, junto al programa.
 | `claude-cli` | Cuenta de claude.ai | Claude Code instalado y con sesión iniciada |
 | `codex-cli` | Cuenta de ChatGPT | Codex CLI instalado y con sesión (`codex login`) |
 | `antigravity-cli` | Cuenta de Google | Antigravity (`agy`) instalado y con sesión iniciada |
-| `gemini-cli` | Gemini CLI con clave de Gemini guardada en él | `gemini` configurado con «Use Gemini API Key» (Google ya no acepta cuentas personales ahí). Modelo: `gemini-3-flash-preview` |
-| `anthropic` | API de Claude | Clave en `claves.anthropic` o `ANTHROPIC_API_KEY` |
-| `openai` | API de OpenAI (ChatGPT) | Clave en `claves.openai` o `OPENAI_API_KEY` |
-| `gemini` | API de Google Gemini | Clave gratis de aistudio.google.com en `claves.gemini` o `GEMINI_API_KEY` |
-| `ollama` | Modelo local | Ollama abierto y un modelo descargado; agrégalo a `"orden"` |
+| `gemini-cli` | Gemini CLI con su clave | `gemini` configurado con «Use Gemini API Key» |
+| `anthropic` | API de Claude | Clave `ANTHROPIC_API_KEY` |
+| `openai` | API de OpenAI (ChatGPT) | Clave `OPENAI_API_KEY` |
+| `gemini` | API de Google Gemini | Clave `GEMINI_API_KEY` (gratis en aistudio.google.com) |
+| `deepseek` | API de DeepSeek | Clave `DEEPSEEK_API_KEY` (platform.deepseek.com) |
+| `ollama` | Modelo local, gratis y sin internet | Ollama abierto y el modelo descargado (`ollama pull qwen3:4b`) |
+
+**Dónde poner las claves:** en `config_ia.local.json` (copia `config_ia.local.ejemplo.json`), junto a
+`config_ia.json` o junto al `.exe`, o como variables de entorno. Ese archivo está en `.gitignore`: nunca se sube.
+No pongas claves en `config_ia.json`.
+
+**Ollama (local):** está configurado (API propia con 32 768 tokens de contexto, temperatura 0, sin «modo
+pensamiento», modelo `qwen3:4b`) pero **no está en el orden automático**: en un portátil con una RTX 3050 de 4 GB se
+midió 1,6 tokens por segundo, y una revisión completa tardaría más de 30 minutos. Para usarlo en un PC con más memoria
+de video, agrega `"ollama"` al final de `"orden"` en `config_ia.json` (o usa `--proveedor ollama`).
 
 - Con las claves de API el modelo trabaja como agente con herramientas (`leer_seccion`, `leer_tabla`,
   `buscar_en_documento`, `listar_referencias`, `entregar_informe`).

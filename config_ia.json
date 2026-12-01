@@ -1,8 +1,11 @@
 {
-  "_ayuda": "Motores de IA en orden de preferencia. Si uno falla, se usa el siguiente. Cuentas iniciadas en este PC: claude-cli (claude.ai), codex-cli (ChatGPT), antigravity-cli (Google), gemini-cli (Gemini CLI con la clave guardada en él). Con clave: anthropic, openai, gemini. Local: ollama. Las claves también se pueden poner como variables de entorno (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY).",
+  "_ayuda": "Motores de IA en orden de preferencia; si uno falla, se usa el siguiente. Cuentas iniciadas en este PC: claude-cli (claude.ai), codex-cli (ChatGPT), antigravity-cli (Google), gemini-cli (Gemini CLI). Con clave de API: anthropic, openai, gemini, deepseek. Local y gratis: ollama. NO pongas claves aquí: ponlas en config_ia.local.json (no se sube a GitHub) o como variables de entorno ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY.",
   "auditoria": true,
-  "orden": ["claude-cli", "codex-cli", "antigravity-cli", "gemini-cli", "anthropic", "openai", "gemini"],
-  "claves": {"anthropic": "", "openai": "", "gemini": ""},
-  "modelos": {"claude-cli": "sonnet", "codex-cli": "", "antigravity-cli": "", "gemini-cli": "gemini-3-flash-preview", "anthropic": "claude-sonnet-5-5",
-              "openai": "gpt-4.1", "gemini": "gemini-2.5-flash", "ollama": "qwen3:8b"}
+  "orden": ["claude-cli", "codex-cli", "antigravity-cli", "gemini-cli", "anthropic", "openai", "gemini", "deepseek"],
+  "claves": {"anthropic": "", "openai": "", "gemini": "", "deepseek": ""},
+  "modelos": {"claude-cli": "sonnet", "codex-cli": "", "antigravity-cli": "", "gemini-cli": "gemini-3-flash-preview",
+              "anthropic": "claude-sonnet-5-5", "openai": "gpt-4.1", "gemini": "gemini-3-flash-preview",
+              "deepseek": "deepseek-chat", "ollama": "qwen3:4b"},
+  "ollama_url": "http://127.0.0.1:11434",
+  "ollama_contexto": 32768
 }

@@ -36,21 +36,25 @@ from pathlib import Path
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_VERSION = "2023-06-01"
 
 CUENTAS = ("claude-cli", "codex-cli", "antigravity-cli", "gemini-cli")
-APIS = ("anthropic", "openai", "gemini", "ollama")
+APIS = ("anthropic", "openai", "gemini", "deepseek", "ollama")
 PROVEEDORES = CUENTAS + APIS
 EJECUTABLE = {"claude-cli": "claude", "codex-cli": "codex", "antigravity-cli": "agy", "gemini-cli": "gemini"}
-VARIABLE_CLAVE = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+VARIABLE_CLAVE = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY",
+                  "deepseek": "DEEPSEEK_API_KEY"}
 
 CONFIG_POR_DEFECTO = {
-    "orden": ["claude-cli", "codex-cli", "antigravity-cli", "anthropic", "openai", "gemini"],
-    "claves": {"anthropic": "", "openai": "", "gemini": ""},
-    "modelos": {"claude-cli": "sonnet", "codex-cli": "", "antigravity-cli": "", "gemini-cli": "gemini-3-flash-preview", "anthropic": "claude-sonnet-5-5",
-                "openai": "gpt-4.1", "gemini": "gemini-2.5-flash", "ollama": "qwen3:8b"},
-    "ollama_url": "http://localhost:11434/v1/chat/completions",
+    "orden": ["claude-cli", "codex-cli", "antigravity-cli", "gemini-cli", "anthropic", "openai", "gemini", "deepseek"],
+    "claves": {"anthropic": "", "openai": "", "gemini": "", "deepseek": ""},
+    "modelos": {"claude-cli": "sonnet", "codex-cli": "", "antigravity-cli": "", "gemini-cli": "gemini-3-flash-preview",
+                "anthropic": "claude-sonnet-5-5", "openai": "gpt-4.1", "gemini": "gemini-3-flash-preview",
+                "deepseek": "deepseek-chat", "ollama": "qwen3:4b"},
+    "ollama_url": "http://127.0.0.1:11434",
+    "ollama_contexto": 32768,   # tokens de contexto para Ollama (los proyectos son largos)
     "auditoria": True,
     "tiempo_max_segundos": 900,
 }
@@ -71,19 +75,24 @@ def carpeta_usuario() -> Path:
 
 
 def cargar_config(ruta: str | os.PathLike | None = None) -> dict:
+    """config_ia.json y, encima, config_ia.local.json (para claves; ese archivo no se sube a GitHub)."""
     cfg = copy.deepcopy(CONFIG_POR_DEFECTO)
     ruta = Path(ruta) if ruta else carpeta_usuario() / "config_ia.json"
-    if ruta.exists():
+    for archivo in (ruta, ruta.with_name("config_ia.local.json")):
+        if not archivo.exists():
+            continue
         try:
-            datos = json.loads(ruta.read_text(encoding="utf-8"))
+            datos = json.loads(archivo.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as e:
-            log.warning("config_ia.json no se pudo leer (%s); se usa la configuración por defecto", e)
-            datos = {}
+            log.warning("%s no se pudo leer (%s); se ignora", archivo.name, e)
+            continue
         for k, v in datos.items():
             if isinstance(v, dict) and isinstance(cfg.get(k), dict):
                 cfg[k].update(v)
             elif not k.startswith("_"):
                 cfg[k] = v
+    if str(cfg.get("ollama_url", "")).endswith("/v1/chat/completions"):  # configuración antigua
+        cfg["ollama_url"] = cfg["ollama_url"][: -len("/v1/chat/completions")]
     return cfg
 
 
@@ -99,8 +108,28 @@ def disponible(proveedor: str, cfg: dict) -> bool:
     if proveedor in CUENTAS:
         return shutil.which(EJECUTABLE[proveedor]) is not None
     if proveedor == "ollama":
-        return shutil.which("ollama") is not None
+        return ollama_activo(cfg)
     return bool(clave(proveedor, cfg))
+
+
+def ollama_activo(cfg: dict) -> bool:
+    """Ollama cuenta como disponible solo si su servidor responde (así no se espera en vano)."""
+    url = (os.environ.get("OLLAMA_URL") or cfg.get("ollama_url") or "").rstrip("/")
+    if not url:
+        return False
+    previo = _ollama_cache.get(url)
+    if previo and time.time() - previo[0] < 15:
+        return previo[1]
+    try:
+        with urllib.request.urlopen(url + "/api/tags", timeout=1.5) as r:
+            activo = r.status == 200
+    except Exception:
+        activo = False
+    _ollama_cache[url] = (time.time(), activo)
+    return activo
+
+
+_ollama_cache: dict[str, tuple[float, bool]] = {}
 
 
 def candidatos(cfg: dict | None = None) -> list[str]:
@@ -128,6 +157,10 @@ def _post(url: str, cuerpo: dict, headers: dict, timeout: int = 300, reintentos:
             raise ErrorAPI(f"La API respondió {e.code}: {detalle}") from e
         except urllib.error.URLError as e:
             raise ErrorAPI(f"No se pudo conectar con {url}: {e.reason}") from e
+        except TimeoutError as e:  # el motor tardó más del límite: se pasa al siguiente motor
+            raise ErrorAPI(f"{url} tardó más de {timeout} s en responder.") from e
+        except (OSError, ValueError) as e:  # conexión cortada o respuesta que no es JSON
+            raise ErrorAPI(f"Error de comunicación con {url}: {type(e).__name__}") from e
     raise ErrorAPI("Se agotaron los reintentos")
 
 
@@ -165,8 +198,8 @@ def a_openai(cuerpo: dict, campo_tokens: str = "max_tokens") -> dict:
 def de_openai(resp: dict) -> dict:
     """Convierte la respuesta OpenAI a bloques de contenido al estilo de Claude."""
     try:
-        msg = resp["choices"][0]["message"]
-    except (KeyError, IndexError) as e:
+        msg = resp["message"] if "message" in resp and "choices" not in resp else resp["choices"][0]["message"]  # Ollama nativo
+    except (KeyError, IndexError, TypeError) as e:
         raise ErrorAPI(f"Respuesta inesperada del modelo: {str(resp)[:300]}") from e
     bloques = []
     if msg.get("content"):
@@ -198,10 +231,36 @@ def transporte(proveedor: str, cfg: dict | None = None, api_key: str | None = No
         if not k:
             raise ErrorAPI("Falta la clave de Gemini.")
         return lambda c: de_openai(_post(GEMINI_URL, a_openai(c), {"authorization": f"Bearer {k}"}))
+    if proveedor == "deepseek":
+        if not k:
+            raise ErrorAPI("Falta la clave de DeepSeek.")
+        return lambda c: de_openai(_post(DEEPSEEK_URL, a_openai(c), {"authorization": f"Bearer {k}"}))
     if proveedor == "ollama":
-        url = os.environ.get("OLLAMA_URL") or cfg["ollama_url"]
-        return lambda c: de_openai(_post(url, a_openai(c), {}, timeout=cfg["tiempo_max_segundos"]))
+        url = (os.environ.get("OLLAMA_URL") or cfg["ollama_url"]).rstrip("/") + "/api/chat"
+        return lambda c: de_openai(_post(url, a_ollama(c, cfg), {}, timeout=cfg["tiempo_max_segundos"], reintentos=0))
     raise ErrorAPI(f"Proveedor sin transporte HTTP: {proveedor}")
+
+
+def a_ollama(cuerpo: dict, cfg: dict) -> dict:
+    """Cuerpo para la API nativa de Ollama (/api/chat), que permite fijar el contexto (num_ctx) y apagar el
+    «pensamiento» de los modelos que lo tienen. La respuesta se adapta con `de_openai`."""
+    base = a_openai(cuerpo)
+    for m in base["messages"]:
+        for tc in m.get("tool_calls", []) or []:
+            args = tc["function"].get("arguments")
+            if isinstance(args, str):
+                try:
+                    tc["function"]["arguments"] = json.loads(args or "{}")
+                except json.JSONDecodeError:
+                    tc["function"]["arguments"] = {}
+        if m.get("content") is None:
+            m["content"] = ""
+    salida = {"model": base["model"], "messages": base["messages"], "tools": base["tools"], "stream": False,
+              "options": {"num_ctx": int(cfg.get("ollama_contexto", 32768)), "temperature": 0,
+                          "num_predict": int(cuerpo.get("max_tokens", 6000))}}  # sin heredar límites del modelo
+    if re.match(r"(qwen3|deepseek-r1|gpt-oss|magistral)", str(base["model"])):
+        salida["think"] = False
+    return salida
 
 
 # ------------------------------------------------------------ cuentas (CLI)

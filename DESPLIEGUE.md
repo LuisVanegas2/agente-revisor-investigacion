@@ -7,7 +7,7 @@ acceso, límite de revisiones por hora y aviso de privacidad.
 ## Lo importante antes de empezar
 
 - **En la nube no están tus cuentas de Claude/ChatGPT del PC.** Allá la IA funciona con **una clave de API**
-  (basta una): `ANTHROPIC_API_KEY` (Claude), `OPENAI_API_KEY` (ChatGPT) o `GEMINI_API_KEY` (Google AI Studio).
+  (basta una): `ANTHROPIC_API_KEY` (Claude), `OPENAI_API_KEY` (ChatGPT), `GEMINI_API_KEY` (Google AI Studio) o `DEEPSEEK_API_KEY` (DeepSeek).
   Se paga por uso; cada revisión completa (documento + segunda revisión + cronograma) hace 3 a 4 llamadas.
   Sin ninguna clave, el agente funciona igual pero solo con las revisiones automáticas.
 - **Nunca pongas las claves en el código ni en `config_ia.json`.** Van como variables de entorno («secretos») del servicio.
@@ -17,7 +17,7 @@ acceso, límite de revisiones por hora y aviso de privacidad.
 
 | Variable | Para qué | Ejemplo |
 |---|---|---|
-| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | Clave de IA (una basta) | `sk-ant-…` |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `DEEPSEEK_API_KEY` | Clave de IA (una basta) | `sk-ant-…` |
 | `AGENTE_CLAVE_ACCESO` | Contraseña para entrar a la página (el navegador la pide; el usuario puede ser cualquiera) | `curso2026` |
 | `AGENTE_LIMITE_POR_HORA` | Máximo de revisiones por persona y hora (0 = sin límite) | `10` |
 | `AGENTE_EN_LA_NUBE` | Muestra el aviso de privacidad | `1` (ya viene en el Dockerfile) |

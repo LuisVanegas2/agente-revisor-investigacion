@@ -1,0 +1,69 @@
+"""Pruebas de los motores DeepSeek y Ollama, y del archivo local de claves (sin llamar a servicios reales)."""
+import json
+
+from agente_revisor import ia, proveedores
+from agente_revisor.pipeline import revisar
+from pathlib import Path
+
+EJEMPLO = str(Path(__file__).parent / "ejemplos" / "avance2.docx")
+
+
+def test_config_local_de_claves_no_va_en_el_principal(tmp_path, monkeypatch):
+    (tmp_path / "config_ia.json").write_text(json.dumps({"orden": ["deepseek"], "claves": {"deepseek": ""}}), encoding="utf-8")
+    (tmp_path / "config_ia.local.json").write_text(json.dumps({"claves": {"deepseek": "clave-local"}}), encoding="utf-8")
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    cfg = proveedores.cargar_config(tmp_path / "config_ia.json")
+    assert proveedores.clave("deepseek", cfg) == "clave-local"
+    assert proveedores.candidatos(cfg) == ["deepseek"]
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "de-entorno")                 # la variable de entorno tiene prioridad
+    assert proveedores.clave("deepseek", cfg) == "de-entorno"
+
+
+def test_deepseek_usa_su_api_compatible(monkeypatch):
+    enviados = []
+
+    def falso_post(url, cuerpo, headers, timeout=300, reintentos=2):
+        enviados.append((url, cuerpo, headers))
+        return {"choices": [{"message": {"content": None, "tool_calls": [
+            {"id": "x", "function": {"name": "entregar_informe", "arguments": json.dumps(
+                {"resumen": "R", "fortalezas": [], "hallazgos": [], "descartar": [], "tareas": []})}}]}}]}
+    monkeypatch.setattr(proveedores, "_post", falso_post)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
+    res = revisar(EJEMPLO, usar_ia=True, verificar_doi=False, proveedor="deepseek", auditoria=False)
+    assert res.usado_ia and res.motor == "deepseek"
+    url, cuerpo, headers = enviados[0]
+    assert url == proveedores.DEEPSEEK_URL and headers["authorization"] == "Bearer k"
+    assert cuerpo["model"] == "deepseek-chat" and cuerpo["temperature"] == 0 and cuerpo["tools"]
+
+
+def test_ollama_formato_nativo_y_respuesta():
+    cfg = proveedores.cargar_config()
+    cuerpo = {"model": "qwen3:4b", "system": "S", "temperature": 0, "tools": ia.HERRAMIENTAS, "messages": [
+        {"role": "user", "content": "hola"},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "leer_seccion",
+                                           "input": {"apartado": "objetivos"}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "texto"}]}]}
+    o = proveedores.a_ollama(cuerpo, cfg)
+    assert o["stream"] is False and o["think"] is False and o["options"]["num_ctx"] >= 32768
+    assert o["messages"][2]["tool_calls"][0]["function"]["arguments"] == {"apartado": "objetivos"}  # objeto, no texto
+    r = proveedores.de_openai({"message": {"role": "assistant", "content": "", "tool_calls": [
+        {"function": {"name": "entregar_informe", "arguments": {"resumen": "ok"}}}]}})
+    assert r["content"][0]["name"] == "entregar_informe" and r["content"][0]["input"] == {"resumen": "ok"}
+
+
+def test_ollama_apagado_no_cuenta_como_disponible(monkeypatch):
+    monkeypatch.setattr(proveedores, "_ollama_cache", {})
+    cfg = dict(proveedores.cargar_config(), ollama_url="http://127.0.0.1:9")   # puerto sin servidor
+    assert proveedores.disponible("ollama", cfg) is False
+
+
+
+def test_motor_que_tarda_demasiado_pasa_al_siguiente(monkeypatch):
+    def lento(*a, **k):
+        raise TimeoutError("timed out")
+    monkeypatch.setattr(proveedores.urllib.request, "urlopen", lento)
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
+    with __import__("pytest").raises(proveedores.ErrorAPI):
+        proveedores._post("http://x", {}, {}, timeout=1)
+    res = revisar(EJEMPLO, usar_ia=True, verificar_doi=False, proveedor="deepseek")   # no se cae
+    assert not res.usado_ia and res.avisos

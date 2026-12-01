@@ -8,7 +8,7 @@ from __future__ import annotations
 import html
 from datetime import date
 
-from .modelos import Hallazgo, Resultado, plural
+from .modelos import Hallazgo, Resultado, plural, recortar
 
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
          "noviembre", "diciembre")
@@ -179,51 +179,55 @@ def a_markdown(res: Resultado) -> str:
     L += ["", "## 8. Preguntas para el estudiante", ""]
     L += [f"- {p}" for p in res.preguntas] or ["—"]
     c = _crono(res)
-    L += ["", "## 9. Cronograma", ""] + [c["cabecera"]] + [f"> ⚠️ {a}" for a in c["avisos"]]
-    if c["aciertos"]:
-        L += [""] + [f"- ✔️ {a}" for a in c["aciertos"]]
-    for n, h in enumerate(c["hallazgos"], 1):
-        L += ["", f"**C{n}. [{h.gravedad} · {h.tipo} · {h.base}]** {h.problema}  "]
-        L += [f"- **{etq}:** {val}" for etq, val in _detalles_crono(h)]
-        L += [f"  - {x}" for x in h.casos]
-    if c["descartadas"]:
-        L += ["", f"*{c['nota_descartadas']}*"] + [f"- {x}" for x in c["descartadas"]]
+    if c["mostrar"]:  # solo si el proyecto trae cronograma; si no, no se dice nada
+        L += ["", "## 9. Cronograma del proyecto (revisión breve)", "", c["cabecera"]]
+        L += [f"> ⚠️ {a}" for a in c["avisos"]]
+        if c["aciertos"]:
+            L += ["", "**Bien:** " + " ".join(c["aciertos"])]
+        if c["lineas"]:
+            L += [""] + [f"- **{g}:** {t}" for g, t in c["lineas"]]
     L += ["", "---", f"*{NOTA_FINAL}*"]
     return "\n".join(L)
 
 
-# ---------------------------------------------------------------- cronograma (sección aparte)
+# ---------------------------------------------------------------- cronograma (explicación breve)
+MAX_LINEAS_CRONOGRAMA = 5
+
+
 def _crono(res: Resultado) -> dict:
-    """Texto común de la sección «Cronograma». No afecta la valoración del documento."""
+    """Explicación breve del cronograma que trae el proyecto. No afecta la valoración de la rúbrica.
+    Si el proyecto no trae cronograma, no se muestra nada."""
     c = res.cronograma or {}
     estado = c.get("estado", "no_adjunto")
     hs = sorted(c.get("hallazgos", []), key=lambda h: Resultado.ORDEN.get(h.gravedad, 3))
     if estado == "no_adjunto":
-        cab = "No se adjuntó cronograma; no se evaluó."
-    elif estado == "no_interpretable":
-        cab = "No pude interpretar el formato del cronograma; no se hizo ninguna afirmación sobre él."
+        return {"mostrar": False, "cabecera": "", "avisos": [], "aciertos": [], "lineas": [], "hallazgos": []}
+    if estado == "no_interpretable":
+        cab = ("El proyecto trae un cronograma, pero no pude interpretar su formato (no identifiqué las columnas de "
+               "actividad y semanas), así que no hice ninguna afirmación sobre él.")
     else:
-        fuente = (f"archivo «{c.get('archivo')}»" if c.get("origen") == "xlsx" else f"tabla del documento «{c.get('archivo')}»")
-        imp = sum(1 for h in hs if h.gravedad == "Importante")
-        men = sum(1 for h in hs if h.gravedad == "Menor")
-        cab = (f"Fuente: {fuente}; {plural(c.get('actividades', 0), 'actividad', 'actividades')} en "
-               f"{plural(c.get('fases', 0), 'fase', 'fases')}. " +
-               (f"Observaciones del cronograma: {plural(imp, 'importante')}, {plural(men, 'menor', 'menores')}. "
-                if hs else "No se encontraron problemas en el cronograma. ") +
-               "Esta sección se reporta aparte y no cambia la valoración del documento.")
+        fuente = (f"el archivo «{c.get('archivo')}»" if c.get("origen") == "xlsx"
+                  else f"la {c.get('archivo', 'tabla de cronograma').split('.')[0]} del documento")
+        cab = (f"Tu proyecto incluye un cronograma ({fuente}: {plural(c.get('actividades', 0), 'actividad', 'actividades')} "
+               f"en {plural(c.get('fases', 0), 'fase', 'fases')}). Lo revisé frente a tu metodología. " +
+               ("Está bien planteado: no encontré problemas. " if not hs else
+                f"Hay {plural(len(hs), 'observación', 'observaciones')} para ajustarlo. ") +
+               "Esta revisión es breve y no cambia la valoración de la rúbrica.")
     avisos = [a for a in c.get("avisos", []) if not (estado == "no_interpretable" and a.startswith("No pude interpretar"))]
-    desc = c.get("descartadas", [])
-    nota = (f"{plural(len(desc), 'observación de la IA se descartó', 'observaciones de la IA se descartaron')} al "
-            "comprobarlas contra el cronograma y el documento:") if desc else ""
-    return {"cabecera": cab, "avisos": avisos, "aciertos": c.get("aciertos", []), "hallazgos": hs,
-            "descartadas": desc, "nota_descartadas": nota}
+    lineas = []
+    for h in hs[:MAX_LINEAS_CRONOGRAMA]:
+        texto = h.problema.rstrip(".") + "."
+        if h.correccion:
+            texto += f" {h.correccion.rstrip('.')}."
+        if h.evidencia:
+            texto += f" ({recortar(h.evidencia, 110)})"
+        lineas.append((h.gravedad, texto))
+    if len(hs) > MAX_LINEAS_CRONOGRAMA:
+        lineas.append(("Menor", f"…y {plural(len(hs) - MAX_LINEAS_CRONOGRAMA, 'observación menor', 'observaciones menores')} más."))
+    return {"mostrar": True, "cabecera": cab, "avisos": avisos, "aciertos": c.get("aciertos", []),
+            "lineas": lineas, "hallazgos": hs}
 
 
-def _detalles_crono(h: Hallazgo) -> list[tuple[str, str]]:
-    filas = [("Evidencia", h.evidencia), ("Recomendación", h.correccion)]
-    if h.notas:
-        filas.append(("Control del revisor", " ".join(h.notas)))
-    return [(k, v) for k, v in filas if v]
 
 
 # -------------------------------------------------------------------- HTML
@@ -381,22 +385,14 @@ def a_html(res: Resultado) -> str:
         o.append("<section><h2>8. Preguntas para el estudiante</h2><ul>" +
                  "".join(f"<li>{e(p)}</li>" for p in res.preguntas) + "</ul></section>")
     c = _crono(res)
-    o.append(f"<section><h2>9. Cronograma</h2><p>{e(c['cabecera'])}</p>")
-    o += [f"<div class='aviso'>⚠️ {e(a)}</div>" for a in c["avisos"]]
-    if c["aciertos"]:
-        o.append("<ul class='bien'>" + "".join(f"<li>{e(a)}</li>" for a in c["aciertos"]) + "</ul>")
-    for n, h in enumerate(c["hallazgos"], 1):
-        filas = "".join(f"<dt>{etq}</dt><dd{' class=corr' if etq == 'Recomendación' else ' class=ctrl' if etq == 'Control del revisor' else ''}>{e(val)}</dd>"
-                        for etq, val in _detalles_crono(h))
-        if h.casos:
-            filas += "<dt>Casos</dt><dd><ul>" + "".join(f"<li>{e(x)}</li>" for x in h.casos) + "</ul></dd>"
-        o.append(f"<div class='h h-{h.gravedad}'><div class='cab'><b>C{n}.</b><span class='chip'>{e(h.tipo)}</span>"
-                 f"<span class='chip'>{e(h.gravedad)}</span><span class='origen'>{e(h.base)}</span></div>"
-                 f"<p class='problema'>{e(h.problema)}</p><dl>{filas}</dl></div>")
-    if c["descartadas"]:
-        o.append(f"<details class='desc'><summary>{e(c['nota_descartadas'])}</summary><ul>" +
-                 "".join(f"<li>{e(x)}</li>" for x in c["descartadas"]) + "</ul></details>")
-    o.append("</section>")
+    if c["mostrar"]:  # solo si el proyecto trae cronograma
+        o.append(f"<section><h2>9. Cronograma del proyecto (revisión breve)</h2><p>{e(c['cabecera'])}</p>")
+        o += [f"<div class='aviso'>⚠️ {e(a)}</div>" for a in c["avisos"]]
+        if c["aciertos"]:
+            o.append("<ul class='bien'>" + "".join(f"<li>{e(a)}</li>" for a in c["aciertos"]) + "</ul>")
+        if c["lineas"]:
+            o.append("<ul>" + "".join(f"<li><b>{e(g)}:</b> {e(t)}</li>" for g, t in c["lineas"]) + "</ul>")
+        o.append("</section>")
     o.append(f"<p class='nota'>{NOTA_FINAL}</p></div></body></html>")
     return "\n".join(o)
 
@@ -608,38 +604,21 @@ def a_docx(res: Resultado, ruta: str) -> None:
         for q in res.preguntas:
             w.add_paragraph(q, style="List Bullet")
     c = _crono(res)
-    titulo("9. Cronograma")
-    w.add_paragraph(c["cabecera"])
-    for a in c["avisos"]:
-        p = w.add_paragraph()
-        _texto(p, "Aviso: ", negrita=True, color=AMBAR)
-        _texto(p, a)
-    for a in c["aciertos"]:
-        p = w.add_paragraph()
-        _texto(p, "✔  ", negrita=True, color=VERDE)
-        _texto(p, a)
-    for n, h in enumerate(c["hallazgos"], 1):
-        p = w.add_paragraph()
-        p.paragraph_format.space_before = Pt(8)
-        p.paragraph_format.keep_with_next = True
-        _texto(p, f"C{n}. ", negrita=True, color=COLOR_GRAV.get(h.gravedad, GRIS))
-        _texto(p, f"[{h.gravedad} · {h.tipo} · {h.base}] ", negrita=True, color=AZUL)
-        _texto(p, h.problema, negrita=True)
-        detalles = _detalles_crono(h) + ([("Casos", "\n".join(f"• {x}" for x in h.casos))] if h.casos else [])
-        t = w.add_table(rows=0, cols=2)
-        t.style = "Table Grid"
-        for etq, val in detalles:
-            fila = t.add_row().cells
-            _sombrear(fila[0], "EEF2F6")
-            _texto(fila[0].paragraphs[0], etq, negrita=True, color=GRIS, tam=9)
-            _texto(fila[1].paragraphs[0], val, tam=9.5, color=VERDE if etq == "Recomendación" else None)
-            fila[0].width, fila[1].width = Cm(3.4), Cm(13.2)
-    if c["descartadas"]:
-        p = w.add_paragraph()
-        p.paragraph_format.space_before = Pt(8)
-        _texto(p, c["nota_descartadas"], cursiva=True, color=GRIS, tam=9)
-        for x in c["descartadas"]:
-            _texto(w.add_paragraph(style="List Bullet"), x, color=GRIS, tam=9)
+    if c["mostrar"]:  # solo si el proyecto trae cronograma
+        titulo("9. Cronograma del proyecto (revisión breve)")
+        w.add_paragraph(c["cabecera"])
+        for a in c["avisos"]:
+            p = w.add_paragraph()
+            _texto(p, "Aviso: ", negrita=True, color=AMBAR)
+            _texto(p, a)
+        if c["aciertos"]:
+            p = w.add_paragraph()
+            _texto(p, "✔  Bien: ", negrita=True, color=VERDE)
+            _texto(p, " ".join(c["aciertos"]))
+        for g, texto in c["lineas"]:
+            p = w.add_paragraph(style="List Bullet")
+            _texto(p, f"{g}: ", negrita=True, color=COLOR_GRAV.get(g, GRIS))
+            _texto(p, texto)
     p = w.add_paragraph()
     p.paragraph_format.space_before = Pt(14)
     _texto(p, NOTA_FINAL, cursiva=True, color=GRIS, tam=9)

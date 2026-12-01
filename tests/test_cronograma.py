@@ -24,15 +24,20 @@ def _vista_documento(res):
             [(c.apartado, c.estado) for c in res.cumplimiento])
 
 
-# 1) Sin cronograma: igual que antes, salvo la línea neutra
-def test_sin_cronograma_solo_linea_neutra():
+# 1) Si el proyecto no trae cronograma, el informe no dice nada de cronograma
+def test_sin_cronograma_no_aparece_nada():
     res = revisar(DOC_SIN, usar_ia=False, verificar_doi=False)
     assert res.cronograma["estado"] == "no_adjunto" and not res.cronograma["hallazgos"]
-    md = informe.a_markdown(res)
-    seccion = md.split("## 9. Cronograma", 1)[1].split("---", 1)[0].strip()
-    assert seccion == "No se adjuntó cronograma; no se evaluó."
-    assert "No se adjuntó cronograma; no se evaluó." in informe.a_html(res)
+    assert "Cronograma" not in informe.a_markdown(res) and "Cronograma" not in informe.a_html(res)
     assert not any("cronograma" in a.lower() for a in res.avisos)        # no es un aviso ni un hallazgo
+
+
+def test_proyecto_con_cronograma_explicacion_breve():
+    res = revisar(DOC_CON, usar_ia=False, verificar_doi=False)
+    md = informe.a_markdown(res)
+    seccion = md.split("## 9. Cronograma del proyecto (revisión breve)", 1)[1].split("\n---", 1)[0]
+    assert "Tu proyecto incluye un cronograma" in seccion and "no cambia la valoración de la rúbrica" in seccion
+    assert seccion.count("\n- **") <= 6                                   # breve: pocas líneas
 
 
 def test_el_cronograma_no_cambia_la_valoracion_del_documento():
@@ -113,7 +118,7 @@ def test_formato_irreconocible(tmp_path):
     wb.save(ruta)
     res = revisar(DOC_SIN, usar_ia=False, verificar_doi=False, cronograma=str(ruta))
     assert res.cronograma["estado"] == "no_interpretable" and not res.cronograma["hallazgos"]
-    assert "No pude interpretar el formato del cronograma" in informe.a_markdown(res)
+    assert "no pude interpretar su formato" in informe.a_markdown(res)
 
 
 # 6) Controles sobre la revisión con IA del cronograma
@@ -213,3 +218,18 @@ def test_celda_debe_coincidir_con_su_contenido_real():
     linea = "Actividad: Pruebas funcionales: un caso de prueba por requisito | inicio=4 | fin=8"
     ev = C._celda_valida(cr, f"{hoja}!C14", linea)                              # línea completa de esa actividad
     assert ev.startswith(f"{hoja}!B14: «Pruebas funcionales") and ev.endswith(f"{hoja}!C14: «4»")
+
+
+
+def test_la_web_no_tiene_campo_aparte_de_cronograma():
+    import threading
+    import urllib.request
+    from http.server import HTTPServer
+    from agente_revisor import web
+    srv = HTTPServer(("127.0.0.1", 0), web.Manejador)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        pagina = urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/").read().decode()
+        assert 'name="cronograma"' not in pagina
+    finally:
+        srv.shutdown()
