@@ -181,14 +181,19 @@ def revisar_con_ia(doc: Documento, resultado: Resultado, rubrica: dict, refs: li
 
 
 def _revisar_con(prov: str, doc, resultado, rubrica, refs, cfg, api_key, modelo) -> dict:
-    if prov in proveedores.LLAMADAS_CLI:
+    # Cuentas (CLI) y motores con cuota limitada: el documento completo va en un solo mensaje (menos llamadas).
+    un_mensaje = prov in proveedores.LLAMADAS_CLI or prov in cfg.get("un_solo_mensaje", [])
+    if un_mensaje:
         esquema = next(t["input_schema"] for t in HERRAMIENTAS if t["name"] == "entregar_informe")
         sistema = (cargar_prompt() + "\n\n# MODO SIN HERRAMIENTAS\nEn esta revisión no tienes herramientas: "
                    "el documento completo va en el mensaje. Tu respuesta final es el informe con el esquema JSON pedido "
                    "(los mismos campos de `entregar_informe`).")
         mensaje = (construir_contexto(doc, resultado, rubrica)
                    + "\n\nDOCUMENTO COMPLETO:\n" + documento_completo(doc, refs))
-        salida = proveedores.LLAMADAS_CLI[prov](sistema, mensaje, esquema, modelo=modelo, cfg=cfg)
+        if prov in proveedores.LLAMADAS_CLI:
+            salida = proveedores.LLAMADAS_CLI[prov](sistema, mensaje, esquema, modelo=modelo, cfg=cfg)
+        else:
+            salida = proveedores.llamada_estructurada(prov, sistema, mensaje, esquema, cfg=cfg, modelo=modelo)
     else:
         salida = _bucle_agente(doc, resultado, rubrica, refs, proveedores.transporte(prov, cfg, api_key),
                                modelo or MODELO_POR_DEFECTO)

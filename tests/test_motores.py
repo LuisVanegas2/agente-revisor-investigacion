@@ -67,3 +67,27 @@ def test_motor_que_tarda_demasiado_pasa_al_siguiente(monkeypatch):
         proveedores._post("http://x", {}, {}, timeout=1)
     res = revisar(EJEMPLO, usar_ia=True, verificar_doi=False, proveedor="deepseek")   # no se cae
     assert not res.usado_ia and res.avisos
+
+
+def test_gemini_pasa_al_modelo_de_respaldo_sin_cuota(monkeypatch):
+    usados = []
+
+    def falso_post(url, cuerpo, headers, timeout=300, reintentos=2):
+        usados.append(cuerpo["model"])
+        assert cuerpo["tool_choice"] == {"type": "function", "function": {"name": "entregar"}}
+        if len(usados) == 1:
+            raise proveedores.ErrorAPI("La API respondió 429: cuota")
+        return {"choices": [{"message": {"tool_calls": [{"id": "x", "function": {
+            "name": "entregar", "arguments": "{\"ok\": true}"}, "extra_content": {"google": {"thought_signature": "s"}}}]}}]}
+    monkeypatch.setattr(proveedores, "_post", falso_post)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    cfg = dict(proveedores.cargar_config(), modelos_respaldo={"gemini": ["m1", "m2"]})
+    assert proveedores.llamada_estructurada("gemini", "S", "M", {"type": "object"}, cfg=cfg, modelo="m1") == {"ok": True}
+    assert usados == ["m1", "m2"]
+
+
+def test_firma_de_pensamiento_de_gemini_se_conserva():
+    r = proveedores.de_openai({"choices": [{"message": {"tool_calls": [{"id": "a", "function": {
+        "name": "leer_seccion", "arguments": "{}"}, "extra_content": {"google": {"thought_signature": "firma"}}}]}}]})
+    o = proveedores.a_openai({"model": "g", "messages": [{"role": "assistant", "content": r["content"]}]})
+    assert o["messages"][1]["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "firma"}}

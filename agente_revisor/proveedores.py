@@ -51,8 +51,13 @@ CONFIG_POR_DEFECTO = {
     "orden": ["claude-cli", "codex-cli", "antigravity-cli", "gemini-cli", "anthropic", "openai", "gemini", "deepseek"],
     "claves": {"anthropic": "", "openai": "", "gemini": "", "deepseek": ""},
     "modelos": {"claude-cli": "sonnet", "codex-cli": "", "antigravity-cli": "", "gemini-cli": "gemini-3-flash-preview",
-                "anthropic": "claude-sonnet-5-5", "openai": "gpt-4.1", "gemini": "gemini-3-flash-preview",
+                "anthropic": "claude-sonnet-5-5", "openai": "gpt-4.1", "gemini": "gemini-3.8-flash",
                 "deepseek": "deepseek-chat", "ollama": "qwen3:4b"},
+    # Si un modelo se queda sin cuota (429) o no existe (404), se prueban estos en orden.
+    "modelos_respaldo": {"gemini": ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3-flash-preview",
+                                    "gemini-flash-lite-latest"]},
+    # Motores que reciben el documento completo en un solo mensaje (menos llamadas: útil con cuotas gratuitas).
+    "un_solo_mensaje": ["gemini", "deepseek", "ollama"],
     "ollama_url": "http://127.0.0.1:11434",
     "ollama_contexto": 32768,   # tokens de contexto para Ollama (los proyectos son largos)
     "auditoria": True,
@@ -173,9 +178,15 @@ def a_openai(cuerpo: dict, campo_tokens: str = "max_tokens") -> dict:
             msgs.append({"role": m["role"], "content": c}); continue
         if m["role"] == "assistant":
             texto = "".join(b.get("text", "") for b in c if b.get("type") == "text")
-            llamadas = [{"id": b["id"], "type": "function",
-                         "function": {"name": b["name"], "arguments": json.dumps(b.get("input", {}), ensure_ascii=False)}}
-                        for b in c if b.get("type") == "tool_use"]
+            llamadas = []
+            for b in c:
+                if b.get("type") != "tool_use":
+                    continue
+                llamada = {"id": b["id"], "type": "function",
+                           "function": {"name": b["name"], "arguments": json.dumps(b.get("input", {}), ensure_ascii=False)}}
+                if b.get("extra_content"):  # Gemini 3: la «firma de pensamiento» debe volver tal cual
+                    llamada["extra_content"] = b["extra_content"]
+                llamadas.append(llamada)
             msg = {"role": "assistant", "content": texto or None}
             if llamadas:
                 msg["tool_calls"] = llamadas
@@ -192,6 +203,8 @@ def a_openai(cuerpo: dict, campo_tokens: str = "max_tokens") -> dict:
               campo_tokens: cuerpo.get("max_tokens", 6000)}
     if "temperature" in cuerpo:
         salida["temperature"] = cuerpo["temperature"]
+    if isinstance(cuerpo.get("tool_choice"), dict) and cuerpo["tool_choice"].get("name"):
+        salida["tool_choice"] = {"type": "function", "function": {"name": cuerpo["tool_choice"]["name"]}}
     return salida
 
 
@@ -210,8 +223,11 @@ def de_openai(resp: dict) -> dict:
             entrada = json.loads(args) if isinstance(args, str) else args
         except json.JSONDecodeError:
             entrada = {}
-        bloques.append({"type": "tool_use", "id": tc.get("id") or f"llamada_{i}",
-                        "name": tc["function"]["name"], "input": entrada})
+        bloque = {"type": "tool_use", "id": tc.get("id") or f"llamada_{i}", "name": tc["function"]["name"],
+                  "input": entrada}
+        if tc.get("extra_content"):  # se conserva para devolverlo en la siguiente vuelta (Gemini 3)
+            bloque["extra_content"] = tc["extra_content"]
+        bloques.append(bloque)
     return {"content": bloques}
 
 
@@ -255,6 +271,7 @@ def a_ollama(cuerpo: dict, cfg: dict) -> dict:
                     tc["function"]["arguments"] = {}
         if m.get("content") is None:
             m["content"] = ""
+    base.pop("tool_choice", None)  # la API nativa de Ollama no lo usa
     salida = {"model": base["model"], "messages": base["messages"], "tools": base["tools"], "stream": False,
               "options": {"num_ctx": int(cfg.get("ollama_contexto", 32768)), "temperature": 0,
                           "num_predict": int(cuerpo.get("max_tokens", 6000))}}  # sin heredar límites del modelo
@@ -438,16 +455,28 @@ def llamada_estructurada(proveedor: str, sistema: str, mensaje: str, esquema: di
     if proveedor in LLAMADAS_CLI:
         return LLAMADAS_CLI[proveedor](sistema, mensaje, esquema, modelo=modelo, cfg=cfg)
     enviar = transporte(proveedor, cfg)
-    cuerpo = {"model": modelo or "claude-sonnet-5-5", "max_tokens": 6000, "temperature": 0, "system": sistema,
-              "tools": [{"name": "entregar", "description": "Entrega el resultado.", "input_schema": esquema}],
-              "messages": [{"role": "user", "content": mensaje}]}
-    if proveedor == "anthropic":
-        cuerpo["tool_choice"] = {"type": "tool", "name": "entregar"}
-    for _ in range(2):
-        resp = enviar(cuerpo)
-        uso = next((b for b in resp.get("content", []) if b.get("type") == "tool_use"), None)
-        if uso:
-            return uso.get("input", {})
-        cuerpo["messages"] += [{"role": "assistant", "content": resp.get("content", [])},
-                               {"role": "user", "content": "Entrega el resultado llamando a `entregar`."}]
-    raise ErrorAPI("El modelo no entregó el resultado estructurado.")
+    # Modelos a intentar: el configurado y, si se queda sin cuota o no existe, los de respaldo.
+    modelos = [modelo] + [m for m in cfg.get("modelos_respaldo", {}).get(proveedor, []) if m != modelo]
+    ultimo = None
+    for m in modelos:
+        cuerpo = {"model": m or "claude-sonnet-5-5", "max_tokens": 8000, "temperature": 0, "system": sistema,
+                  "tools": [{"name": "entregar", "description": "Entrega el resultado.", "input_schema": esquema}],
+                  "tool_choice": {"type": "tool", "name": "entregar"},
+                  "messages": [{"role": "user", "content": mensaje}]}
+        try:
+            for _ in range(2):
+                resp = enviar(cuerpo)
+                uso = next((b for b in resp.get("content", []) if b.get("type") == "tool_use"), None)
+                if uso:
+                    if m != modelo:
+                        log.info("%s respondió con el modelo de respaldo %s", proveedor, m)
+                    return uso.get("input", {})
+                cuerpo["messages"] += [{"role": "assistant", "content": resp.get("content", [])},
+                                       {"role": "user", "content": "Entrega el resultado llamando a `entregar`."}]
+            raise ErrorAPI("El modelo no entregó el resultado estructurado.")
+        except ErrorAPI as e:
+            ultimo = e
+            if not re.search(r"respondió (429|404|503|500)", str(e)):
+                raise
+            log.warning("%s/%s no disponible (%s); se prueba el siguiente modelo", proveedor, m, str(e)[:60])
+    raise ultimo or ErrorAPI("Ningún modelo respondió.")
