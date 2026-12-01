@@ -1,0 +1,312 @@
+{
+  "asignatura": "Investigación en Ingeniería de Sistemas",
+  "antiguedad_fuentes_anios": 10,
+  "titulo_max_palabras": 15,
+  "apartados": [
+    {
+      "clave": "introduccion",
+      "nombre": "Introducción",
+      "patron": "^introduccion",
+      "min": 300,
+      "max": 500,
+      "elementos": [
+        [
+          "Contexto o situación general",
+          "contexto|situacion|hoy |actualmente|en colombia|internet"
+        ],
+        [
+          "Importancia",
+          "important|relevan|pertinen|necesari|decisiones"
+        ],
+        [
+          "Propósito del estudio",
+          "proposito|este estudio|esta investigacion|busca|pretende|diseñar|disenar"
+        ],
+        [
+          "Estructura del documento",
+          "este documento|el documento|despues de esta|a continuacion|capitulo"
+        ]
+      ]
+    },
+    {
+      "clave": "planteamiento",
+      "nombre": "Planteamiento del problema",
+      "patron": "^planteamiento|^descripcion del problema|^problema de investigacion|^el problema$|^formulacion del problema|^problema$",
+      "min": 500,
+      "max": 800,
+      "elementos": [
+        [
+          "Contexto específico",
+          "contexto espec|contexto especifico"
+        ],
+        [
+          "Síntomas",
+          "sintoma"
+        ],
+        [
+          "Causas",
+          "causa"
+        ],
+        [
+          "Consecuencias",
+          "consecuencia"
+        ],
+        [
+          "Brecha identificada",
+          "brecha identificada|vacio|no se identifico"
+        ],
+        [
+          "Pregunta de investigación",
+          "pregunta|¿"
+        ]
+      ]
+    },
+    {
+      "clave": "justificacion",
+      "nombre": "Justificación",
+      "patron": "^justificacion",
+      "min": 300,
+      "max": 500,
+      "elementos": [
+        [
+          "Pertinencia",
+          "pertinen"
+        ],
+        [
+          "Relevancia social",
+          "relevancia|social"
+        ],
+        [
+          "Aporte tecnológico",
+          "aporte tecnologico|tecnolog"
+        ],
+        [
+          "Utilidad práctica",
+          "utilidad|practic"
+        ],
+        [
+          "Beneficiarios",
+          "beneficiari"
+        ],
+        [
+          "Contribución científica o académica",
+          "contribucion|academic|cientific"
+        ]
+      ]
+    },
+    {
+      "clave": "objetivos",
+      "nombre": "Objetivos",
+      "patron": "^objetivos?\\b",
+      "min": 100,
+      "max": 200,
+      "elementos": [
+        [
+          "Objetivo general",
+          "objetivo general"
+        ],
+        [
+          "Objetivos específicos",
+          "objetivos especificos"
+        ]
+      ]
+    },
+    {
+      "clave": "alcance",
+      "nombre": "Alcance y delimitación",
+      "patron": "^alcance|^delimitacion",
+      "min": 200,
+      "max": 400,
+      "elementos": [
+        [
+          "Funcionalidades",
+          "funcionalidad"
+        ],
+        [
+          "Productos esperados",
+          "producto"
+        ],
+        [
+          "Población beneficiaria",
+          "poblacion|habitantes|usuarios"
+        ],
+        [
+          "Ubicación",
+          "ubicacion|municipio|ciudad|zona"
+        ],
+        [
+          "Periodo",
+          "periodo|semestre|durante 20"
+        ],
+        [
+          "Restricciones",
+          "restriccion|limita"
+        ],
+        [
+          "Aspectos excluidos",
+          "excluid|no evalua|no incluye|no contempla"
+        ]
+      ]
+    },
+    {
+      "clave": "marco_teorico",
+      "nombre": "Marco teórico",
+      "patron": "^marco te|^marco conceptual|^fundamentacion teorica|^bases teoricas|^marco referencial",
+      "min": 1000,
+      "max": 2000,
+      "elementos": []
+    },
+    {
+      "clave": "estado_arte",
+      "nombre": "Estado del arte",
+      "patron": "^estado del arte|^antecedentes|^revision de (la )?literatura|^trabajos relacionados",
+      "min": 800,
+      "max": 1500,
+      "elementos": [
+        [
+          "Comparación crítica",
+          "comparacion|critica|coinciden"
+        ],
+        [
+          "Brecha de investigación",
+          "brecha|vacio"
+        ]
+      ]
+    },
+    {
+      "clave": "variables",
+      "nombre": "Variables o categorías de análisis",
+      "patron": "^variables|^categorias de analisis|^sistema de variables|^hipotesis y variables",
+      "min": 200,
+      "max": 400,
+      "elementos": [
+        [
+          "Variable independiente / dependiente o categorías",
+          "independiente|dependiente|categoria"
+        ],
+        [
+          "Definición conceptual",
+          "proceso|aplicacion|conjunto|se define|definicion"
+        ]
+      ]
+    },
+    {
+      "clave": "operacionalizacion",
+      "nombre": "Operacionalización de variables",
+      "patron": "^operacionalizacion|^matriz de operacionalizacion|^definicion operacional",
+      "min": null,
+      "max": null,
+      "elementos": []
+    },
+    {
+      "clave": "referencias",
+      "nombre": "Referencias bibliográficas",
+      "patron": "^referencias|^bibliografia|^lista de referencias|^fuentes consultadas",
+      "min": null,
+      "max": null,
+      "elementos": []
+    },
+    {
+      "clave": "met_investigacion",
+      "nombre": "Metodología de investigación",
+      "patron": "^metodologia de (la )?investigacion|^diseno metodologico|^marco metodologico|^metodologia$|^metodo$|^materiales y metodos|^tipo de investigacion",
+      "min": null,
+      "max": null,
+      "obligatorio": true,
+      "elementos": [
+        [
+          "Enfoque de investigación",
+          "enfoque"
+        ],
+        [
+          "Tipo de investigación",
+          "tipo de investigacion|investigacion aplicada|no experimental|transversal"
+        ],
+        [
+          "Alcance de la investigación",
+          "descriptivo|exploratorio|correlacional|explicativo"
+        ],
+        [
+          "Población",
+          "poblacion"
+        ],
+        [
+          "Muestra",
+          "muestra|muestreo"
+        ],
+        [
+          "Técnicas e instrumentos",
+          "tecnicas|instrumento"
+        ],
+        [
+          "Procedimiento y fases",
+          "procedimiento|fase"
+        ]
+      ]
+    },
+    {
+      "clave": "met_desarrollo",
+      "nombre": "Metodología de desarrollo tecnológico",
+      "patron": "^metodologia de desarrollo|^metodologia (agil|scrum)|^metodologia de (ingenieria|software)|^desarrollo del (sistema|software)|^ingenieria del software",
+      "min": null,
+      "max": null,
+      "obligatorio": true,
+      "elementos": [
+        [
+          "Scrum: roles",
+          "product owner|scrum master"
+        ],
+        [
+          "Scrum: sprints",
+          "sprint"
+        ],
+        [
+          "Scrum: backlog",
+          "backlog"
+        ],
+        [
+          "Scrum: eventos (planificación, reunión diaria, revisión, retrospectiva)",
+          "retrospectiva|reunion diaria|daily|revision del sprint"
+        ],
+        [
+          "Definición de terminado",
+          "terminado|definition of done"
+        ],
+        [
+          "Pruebas y validación",
+          "prueba|validacion"
+        ],
+        [
+          "Herramientas tecnológicas",
+          "herramienta"
+        ]
+      ]
+    }
+  ],
+  "columnas_matriz": [
+    [
+      "Variable",
+      "variable"
+    ],
+    [
+      "Definición conceptual",
+      "definicion"
+    ],
+    [
+      "Dimensión",
+      "dimension"
+    ],
+    [
+      "Indicador",
+      "indicador"
+    ],
+    [
+      "Técnica o instrumento",
+      "tecnica|instrumento"
+    ],
+    [
+      "Escala o criterio",
+      "escala|criterio"
+    ]
+  ]
+}

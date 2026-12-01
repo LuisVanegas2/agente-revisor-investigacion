@@ -1,0 +1,21 @@
+# Despliegue en Render (https://render.com) con un clic: «New + → Blueprint» y elegir este repositorio.
+# Los valores con «sync: false» los pide Render al crear el servicio (no se guardan en el repositorio).
+services:
+  - type: web
+    name: agente-revisor-investigacion
+    runtime: docker
+    plan: free
+    healthCheckPath: /salud
+    envVars:
+      - key: AGENTE_EN_LA_NUBE
+        value: "1"
+      - key: AGENTE_LIMITE_POR_HORA
+        value: "10"
+      - key: AGENTE_CLAVE_ACCESO      # contraseña para entrar a la página (la que tú quieras)
+        sync: false
+      - key: ANTHROPIC_API_KEY        # basta con UNA de estas tres claves de IA
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

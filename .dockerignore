@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+tests/
+ejemplos/
+build/
+dist/
+*.spec
+agente.log
+informe_*
+*.bat
+iniciar_agente.py
+.env

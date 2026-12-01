@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# PyInstaller (el .exe se genera aparte, en la carpeta «programa»)
+build/
+dist/
+*.spec
+
+# Registros e informes generados
+agente.log
+/informe_*
+
+# Secretos: nunca subir claves
+.env
+config_ia.local.json
