@@ -86,6 +86,37 @@ def test_gemini_pasa_al_modelo_de_respaldo_sin_cuota(monkeypatch):
     assert usados == ["m1", "m2"]
 
 
+def test_pasa_al_modelo_de_respaldo_si_no_entrega_resultado_estructurado(monkeypatch):
+    usados = []
+
+    def falso_post(url, cuerpo, headers, timeout=300, reintentos=2):
+        usados.append(cuerpo["model"])
+        if cuerpo["model"] == "m1":  # responde con texto, sin llamar a la herramienta
+            return {"choices": [{"message": {"content": "Aquí está mi análisis…"}}]}
+        return {"choices": [{"message": {"tool_calls": [{"id": "x", "function": {
+            "name": "entregar", "arguments": "{\"ok\": true}"}}]}}]}
+    monkeypatch.setattr(proveedores, "_post", falso_post)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    cfg = dict(proveedores.cargar_config(), modelos_respaldo={"gemini": ["m1", "m2"]})
+    assert proveedores.llamada_estructurada("gemini", "S", "M", {"type": "object"}, cfg=cfg, modelo="m1") == {"ok": True}
+    assert usados == ["m1", "m1", "m2"]
+
+
+def test_clave_invalida_no_prueba_otros_modelos(monkeypatch):
+    usados = []
+
+    def falso_post(url, cuerpo, headers, timeout=300, reintentos=2):
+        usados.append(cuerpo["model"])
+        raise proveedores.ErrorAPI("La API respondió 400: API key not valid")
+    monkeypatch.setattr(proveedores, "_post", falso_post)
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    cfg = dict(proveedores.cargar_config(), modelos_respaldo={"gemini": ["m1", "m2"]})
+    import pytest
+    with pytest.raises(proveedores.ErrorAPI):
+        proveedores.llamada_estructurada("gemini", "S", "M", {"type": "object"}, cfg=cfg, modelo="m1")
+    assert usados == ["m1"]
+
+
 def test_firma_de_pensamiento_de_gemini_se_conserva():
     r = proveedores.de_openai({"choices": [{"message": {"tool_calls": [{"id": "a", "function": {
         "name": "leer_seccion", "arguments": "{}"}, "extra_content": {"google": {"thought_signature": "firma"}}}]}}]})

@@ -476,7 +476,9 @@ def llamada_estructurada(proveedor: str, sistema: str, mensaje: str, esquema: di
             raise ErrorAPI("El modelo no entregó el resultado estructurado.")
         except ErrorAPI as e:
             ultimo = e
-            if not re.search(r"respondió (429|404|503|500)", str(e)):
+            # Se prueba el siguiente modelo si este no existe, está saturado o sin cuota, o si respondió
+            # pero no entregó el resultado con el formato pedido. Otros errores (clave inválida…) se propagan.
+            if not re.search(r"respondió (429|404|503|500)|no entregó el resultado estructurado", str(e)):
                 raise
             log.warning("%s/%s no disponible (%s); se prueba el siguiente modelo", proveedor, m, str(e)[:60])
     raise ultimo or ErrorAPI("Ningún modelo respondió.")
