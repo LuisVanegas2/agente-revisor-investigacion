@@ -124,7 +124,7 @@ validez, ética, Scrum…) en `agente_revisor/temas_clase.md`. Ese archivo se pu
 ```bash
 pip install pyinstaller
 pyinstaller --onefile --console --name AgenteRevisor --distpath ../programa ^
-  --add-data "agente_revisor/rubrica.json;agente_revisor" --add-data "agente_revisor/prompt_sistema.md;agente_revisor" ^
+  --add-data "agente_revisor/rubrica.json;agente_revisor" --add-data "agente_revisor/prompt_sistema.md;agente_revisor" --add-data "agente_revisor/rubrica_criterios.md;agente_revisor" ^
   --add-data "agente_revisor/temas_clase.md;agente_revisor" --collect-submodules pdfplumber --collect-data docx iniciar_agente.py
 ```
 Después copia `config_ia.json` junto al `.exe`.
