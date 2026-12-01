@@ -67,7 +67,7 @@ PAGINA = """<!doctype html><html lang="es"><meta charset="utf-8">
 <label><input type="checkbox" name="doi" value="1" checked> Verificar DOI de las referencias</label></div>
 <button id="b">Revisar proyecto</button>
 <div id="espera"><div class="giro"></div>Analizando el documento… <span id="seg">0</span> s<br>
-<small>La revisión con IA suele tardar entre 1 y 2 minutos.</small></div>
+<small>La revisión con IA suele tardar entre 1 y 6 minutos; no cierres esta página.</small></div>
 </form>
 <div class="tarjeta"><b>Qué revisa</b>
 <ul class="revisa">
