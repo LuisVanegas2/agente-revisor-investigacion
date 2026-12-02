@@ -1,5 +1,6 @@
 """Pruebas de los motores DeepSeek y Ollama, y del archivo local de claves (sin llamar a servicios reales)."""
 import json
+import pytest
 
 from agente_revisor import ia, proveedores
 from agente_revisor.pipeline import revisar
@@ -122,3 +123,46 @@ def test_firma_de_pensamiento_de_gemini_se_conserva():
         "name": "leer_seccion", "arguments": "{}"}, "extra_content": {"google": {"thought_signature": "firma"}}}]}}]})
     o = proveedores.a_openai({"model": "g", "messages": [{"role": "assistant", "content": r["content"]}]})
     assert o["messages"][1]["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "firma"}}
+
+
+def test_sin_cuota_no_reintenta(monkeypatch):
+    import io, urllib.error
+    llamadas = []
+
+    def urlopen(req, timeout=0):
+        llamadas.append(1)
+        raise urllib.error.HTTPError("u", 429, "x", {}, io.BytesIO(b'{"error":{"status":"RESOURCE_EXHAUSTED","message":"You exceeded your current quota"}}'))
+    monkeypatch.setattr(proveedores.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(proveedores.time, "sleep", lambda s: None)
+    with pytest.raises(proveedores.ErrorAPI):
+        proveedores._post("http://x", {}, {}, reintentos=2)
+    assert len(llamadas) == 1
+
+
+def test_modelo_caido_se_prueba_al_final_en_la_siguiente_llamada(monkeypatch):
+    usados = []
+
+    def falso_post(url, cuerpo, headers, timeout=300, reintentos=2):
+        usados.append(cuerpo["model"])
+        if cuerpo["model"] == "m1":
+            raise proveedores.ErrorAPI("La API respondió 429: quota exceeded")
+        return {"choices": [{"message": {"tool_calls": [{"id": "1", "type": "function",
+                "function": {"name": "entregar", "arguments": '{"ok": true}'}}]}}]}
+    monkeypatch.setattr(proveedores, "_post", falso_post)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    cfg = dict(proveedores.cargar_config(), modelos_respaldo={"gemini": ["m1", "m2"]})
+    for _ in range(2):
+        assert proveedores.llamada_estructurada("gemini", "S", "M", {"type": "object"}, cfg=cfg, modelo="m1") == {"ok": True}
+    assert usados == ["m1", "m2", "m2"]
+
+
+def test_si_un_modelo_tarda_demasiado_pasa_al_siguiente(monkeypatch):
+    def falso_post(url, cuerpo, headers, timeout=300, reintentos=2):
+        if cuerpo["model"] == "m1":
+            raise proveedores.ErrorAPI(f"{url} tardó más de {timeout} s en responder.")
+        return {"choices": [{"message": {"tool_calls": [{"id": "1", "type": "function",
+                "function": {"name": "entregar", "arguments": '{"ok": true}'}}]}}]}
+    monkeypatch.setattr(proveedores, "_post", falso_post)
+    monkeypatch.setenv("GEMINI_API_KEY", "x")
+    cfg = dict(proveedores.cargar_config(), modelos_respaldo={"gemini": ["m1", "m2"]})
+    assert proveedores.llamada_estructurada("gemini", "S", "M", {"type": "object"}, cfg=cfg, modelo="m1") == {"ok": True}

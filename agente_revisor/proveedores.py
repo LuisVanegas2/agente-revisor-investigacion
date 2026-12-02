@@ -35,6 +35,7 @@ import urllib.request
 from pathlib import Path
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+GEMINI_ESPERA = 180  # segundos máximos por respuesta antes de probar el siguiente modelo
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
@@ -58,6 +59,8 @@ CONFIG_POR_DEFECTO = {
                                     "gemini-flash-lite-latest"]},
     # Motores que reciben el documento completo en un solo mensaje (menos llamadas: útil con cuotas gratuitas).
     "un_solo_mensaje": ["gemini", "deepseek", "ollama"],
+    # Modelo rápido para tareas simples (cronograma y segunda revisión); la revisión principal usa el normal.
+    "modelos_rapidos": {"gemini": "gemini-flash-lite-latest"},
     "ollama_url": "http://127.0.0.1:11434",
     "ollama_contexto": 32768,   # tokens de contexto para Ollama (los proyectos son largos)
     "auditoria": True,
@@ -157,7 +160,9 @@ def _post(url: str, cuerpo: dict, headers: dict, timeout: int = 300, reintentos:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             detalle = e.read().decode("utf-8", "ignore")[:300]
-            if e.code in (429, 500, 503, 529) and intento < reintentos:
+            # Cuota diaria agotada: reintentar no sirve, se pasa enseguida al modelo de respaldo.
+            sin_cuota = e.code == 429 and re.search(r"quota|RESOURCE_EXHAUSTED", detalle, re.I)
+            if e.code in (429, 500, 503, 529) and intento < reintentos and not sin_cuota:
                 time.sleep(3 * (intento + 1)); continue
             raise ErrorAPI(f"La API respondió {e.code}: {detalle}") from e
         except urllib.error.URLError as e:
@@ -246,7 +251,10 @@ def transporte(proveedor: str, cfg: dict | None = None, api_key: str | None = No
     if proveedor == "gemini":
         if not k:
             raise ErrorAPI("Falta la clave de Gemini.")
-        return lambda c: de_openai(_post(GEMINI_URL, a_openai(c), {"authorization": f"Bearer {k}"}))
+        # Gratis, los modelos se saturan a ratos: se espera menos y se reintenta una vez; si sigue mal,
+        # llamada_estructurada pasa al modelo de respaldo.
+        return lambda c: de_openai(_post(GEMINI_URL, a_openai(c), {"authorization": f"Bearer {k}"},
+                                         timeout=GEMINI_ESPERA, reintentos=1))
     if proveedor == "deepseek":
         if not k:
             raise ErrorAPI("Falta la clave de DeepSeek.")
@@ -447,6 +455,22 @@ def configurar_registro() -> None:
     log.propagate = False
 
 
+_modelo_caido: dict[tuple[str, str | None], float] = {}  # (motor, modelo) -> hasta cuándo ponerlo al final
+
+
+def _apartar(proveedor: str, modelo: str | None, error: str) -> None:
+    """Recuerda un modelo que falló: 1 h si se acabó la cuota o no existe; 5 min si estaba saturado."""
+    largo = re.search(r"respondió 404|quota|RESOURCE_EXHAUSTED", error, re.I)
+    _modelo_caido[(proveedor, modelo)] = time.time() + (3600 if largo else 300)
+
+
+def llamada_rapida(proveedor: str, sistema: str, mensaje: str, esquema: dict, cfg: dict | None = None) -> dict:
+    """Como llamada_estructurada, pero con el modelo rápido del motor si hay uno configurado."""
+    cfg = cfg or cargar_config()
+    rapido = cfg.get("modelos_rapidos", {}).get(proveedor) or None
+    return llamada_estructurada(proveedor, sistema, mensaje, esquema, cfg=cfg, modelo=rapido)
+
+
 def llamada_estructurada(proveedor: str, sistema: str, mensaje: str, esquema: dict, cfg: dict | None = None,
                          modelo: str | None = None) -> dict:
     """Una sola llamada que devuelve un JSON con el esquema dado, con cualquier motor."""
@@ -457,6 +481,9 @@ def llamada_estructurada(proveedor: str, sistema: str, mensaje: str, esquema: di
     enviar = transporte(proveedor, cfg)
     # Modelos a intentar: el configurado y, si se queda sin cuota o no existe, los de respaldo.
     modelos = [modelo] + [m for m in cfg.get("modelos_respaldo", {}).get(proveedor, []) if m != modelo]
+    # Los que fallaron hace poco (sin cuota, saturados) van al final para no perder tiempo en ellos.
+    ahora = time.time()
+    modelos.sort(key=lambda m: _modelo_caido.get((proveedor, m), 0) > ahora)
     ultimo = None
     for m in modelos:
         cuerpo = {"model": m or "claude-sonnet-5-5", "max_tokens": 8000, "temperature": 0, "system": sistema,
@@ -478,7 +505,8 @@ def llamada_estructurada(proveedor: str, sistema: str, mensaje: str, esquema: di
             ultimo = e
             # Se prueba el siguiente modelo si este no existe, está saturado o sin cuota, o si respondió
             # pero no entregó el resultado con el formato pedido. Otros errores (clave inválida…) se propagan.
-            if not re.search(r"respondió (429|404|503|500)|no entregó el resultado estructurado", str(e)):
+            if not re.search(r"respondió (429|404|503|500)|no entregó el resultado estructurado|tardó más", str(e)):
                 raise
+            _apartar(proveedor, m, str(e))
             log.warning("%s/%s no disponible (%s); se prueba el siguiente modelo", proveedor, m, str(e)[:60])
     raise ultimo or ErrorAPI("Ningún modelo respondió.")

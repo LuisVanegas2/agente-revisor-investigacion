@@ -745,7 +745,7 @@ def revisar_con_ia(resultado: dict, doc: Documento, refs: list[str], proveedor: 
     cr = resultado.get("cronograma")
     if resultado.get("estado") != "revisado" or cr is None or not proveedor:
         return
-    llamar = llamar or proveedores.llamada_estructurada
+    llamar = llamar or proveedores.llamada_rapida
     mensaje = (cr.texto_para_ia() + "\n\nHALLAZGOS YA COMPROBADOS EN CÓDIGO (no los repitas):\n" +
                "\n".join(f"- {h.problema} ({h.evidencia})" for h in resultado["hallazgos"]) +
                "\n\nDOCUMENTO DEL PROYECTO:\n" + ia.documento_completo(doc, refs))

@@ -498,7 +498,7 @@ def auditar(resultado: Resultado, doc: Documento, refs: list[str], proveedor: st
     mensaje = ("HALLAZGOS DEL REVISOR:\n" + json.dumps(lista, ensure_ascii=False) +
                "\n\nDOCUMENTO COMPLETO:\n" + documento_completo(doc, refs))
     try:
-        salida = (llamar or proveedores.llamada_estructurada)(proveedor, sistema, mensaje, ESQUEMA_AUDITORIA)
+        salida = (llamar or proveedores.llamada_rapida)(proveedor, sistema, mensaje, ESQUEMA_AUDITORIA)
     except ErrorAPI as e:
         log.warning("La auditoría no se pudo completar (%s): %s", proveedor, e)
         return

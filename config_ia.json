@@ -42,5 +42,8 @@
     "gemini",
     "deepseek",
     "ollama"
-  ]
+  ],
+  "modelos_rapidos": {
+    "gemini": "gemini-flash-lite-latest"
+  }
 }
