@@ -278,6 +278,20 @@ class Manejador(BaseHTTPRequestHandler):
         self._enviar(200, pagina)
 
 
+class _Servidor(ThreadingHTTPServer):
+    """En Windows, SO_REUSEADDR deja que dos programas escuchen en el mismo puerto y el navegador puede
+    acabar en una copia vieja del agente. Allí se pide el puerto en exclusiva para que, si está ocupado,
+    se pruebe el siguiente."""
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        import socket
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def servir(puerto: int = 8000, abrir_navegador: bool = False, host: str = "127.0.0.1") -> None:
     """Abre la interfaz. En la nube se usa host «0.0.0.0» y el puerto que asigna el servicio (variable PORT)."""
     from .proveedores import configurar_registro
@@ -286,7 +300,7 @@ def servir(puerto: int = 8000, abrir_navegador: bool = False, host: str = "127.0
     intentos = range(puerto, puerto + 1) if host != "127.0.0.1" else range(puerto, puerto + 20)
     for p in intentos:  # en el PC, si el puerto está ocupado, prueba el siguiente
         try:
-            srv = ThreadingHTTPServer((host, p), Manejador)
+            srv = _Servidor((host, p), Manejador)
             break
         except OSError:
             continue

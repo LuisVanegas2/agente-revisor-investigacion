@@ -77,3 +77,14 @@ def test_aviso_de_privacidad_en_la_nube(servidor, monkeypatch):
     assert "Privacidad" not in _get(servidor + "/")[1]
     monkeypatch.setenv("AGENTE_EN_LA_NUBE", "1")
     assert "Privacidad" in _get(servidor + "/")[1]
+
+
+def test_no_comparte_puerto_ocupado_con_otra_copia():
+    """En Windows, dos servidores podían escuchar en el mismo puerto y el navegador caía en una copia vieja."""
+    from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+    viejo = ThreadingHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        with pytest.raises(OSError):
+            web._Servidor(("127.0.0.1", viejo.server_address[1]), web.Manejador)
+    finally:
+        viejo.server_close()

@@ -2,8 +2,8 @@
   "_ayuda": "Motores de IA en orden de preferencia; si uno falla, se usa el siguiente. Cuentas iniciadas en este PC: claude-cli (claude.ai), codex-cli (ChatGPT), antigravity-cli (Google), gemini-cli (Gemini CLI). Con clave de API: anthropic, openai, gemini, deepseek. Local y gratis: ollama. NO pongas claves aquí: ponlas en config_ia.local.json (no se sube a GitHub) o como variables de entorno ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, DEEPSEEK_API_KEY.",
   "auditoria": true,
   "orden": [
-    "claude-cli",
     "codex-cli",
+    "claude-cli",
     "antigravity-cli",
     "gemini-cli",
     "anthropic",
