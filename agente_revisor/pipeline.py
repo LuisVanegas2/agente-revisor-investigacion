@@ -1,6 +1,9 @@
 """Une todas las fases: extractor → reglas → referencias → (IA) → resultado."""
 from __future__ import annotations
 
+import copy
+import threading
+
 from . import extractor, ia, referencias, reglas
 from .config import cargar_rubrica
 from .modelos import Resultado, agrupar_hallazgos, plural, resumen_gravedad
@@ -28,8 +31,21 @@ def revisar(ruta: str, usar_ia: bool = True, verificar_doi: bool = True, api_key
         res.avisos.append(f"El documento casi no tiene texto legible ({palabras} palabras). Si es un PDF escaneado, "
                           "usa el .docx original o un PDF con texto seleccionable.")
         usar_ia = False
+    # El cronograma se revisa aparte; su revisión con IA arranca en paralelo con la del documento (sobre una
+    # copia) para no esperar una llamada más. Solo se usa si el documento lo revisó el mismo motor.
+    from . import cronograma as crono
+    crono_res = crono.revisar_cronograma(doc, cronograma)
+    paralelo = None
     if usar_ia:
         refs = [r.texto for r in referencias.parsear_referencias(doc)]
+        previsto = proveedor
+        if previsto is None and transporte is None:
+            from .proveedores import candidatos, cargar_config
+            lista = candidatos(cargar_config())
+            previsto = lista[0] if lista else None
+        if crono_res["estado"] == "revisado" and (previsto or llamar_cronograma):
+            paralelo = _en_paralelo(crono.revisar_con_ia, copy.deepcopy(crono_res), doc, refs,
+                                    previsto or "simulado", llamar_cronograma, previsto or "simulado")
         try:
             salida = ia.revisar_con_ia(doc, res, rubrica, refs, api_key=api_key, modelo=modelo, transporte=transporte,
                                      proveedor=proveedor)
@@ -47,14 +63,36 @@ def revisar(ruta: str, usar_ia: bool = True, verificar_doi: bool = True, api_key
         res.coherencia = _coherencia(res)
     _resumen_y_plan(res)  # siempre desde el resultado final (después de la segunda revisión)
 
-    # Cronograma (opcional): se revisa al final y aparte; no toca hallazgos, resumen ni estado del documento.
-    from . import cronograma as crono
-    res.cronograma = crono.revisar_cronograma(doc, cronograma)
+    # Cronograma (opcional): aparte; no toca hallazgos, resumen ni estado del documento.
+    res.cronograma = crono_res
     motor = res.motor or proveedor  # el mismo motor que respondió para el documento
-    if res.cronograma["estado"] == "revisado" and res.usado_ia and (motor or llamar_cronograma):
-        refs = [r.texto for r in referencias.parsear_referencias(doc)]
-        crono.revisar_con_ia(res.cronograma, doc, refs, motor or "simulado", llamar=llamar_cronograma)
+    if crono_res["estado"] == "revisado" and res.usado_ia and (motor or llamar_cronograma):
+        if paralelo and paralelo["motor"] == (motor or "simulado"):
+            paralelo["hilo"].join()
+            if "error" in paralelo:
+                raise paralelo["error"]
+            res.cronograma = paralelo["copia"]
+        else:  # el documento lo revisó otro motor: se repite con ese motor, como antes
+            refs = [r.texto for r in referencias.parsear_referencias(doc)]
+            crono.revisar_con_ia(res.cronograma, doc, refs, motor or "simulado", llamar=llamar_cronograma)
+    # Si la revisión del documento falló, la del cronograma en paralelo se descarta (trabaja sobre una copia).
     return res
+
+
+def _en_paralelo(funcion, copia: dict, doc, refs: list[str], proveedor: str, llamar, motor: str) -> dict:
+    """Ejecuta la revisión del cronograma con IA en un hilo, sobre `copia`, y guarda cualquier error para
+    relanzarlo después (así un fallo inesperado no se pierde en el hilo)."""
+    estado = {"copia": copia, "motor": motor}
+
+    def correr():
+        try:
+            funcion(copia, doc, refs, proveedor, llamar=llamar)
+        except BaseException as e:  # noqa: BLE001
+            estado["error"] = e
+
+    estado["hilo"] = threading.Thread(target=correr, daemon=True)
+    estado["hilo"].start()
+    return estado
 
 
 def _coherencia(res: Resultado) -> list[dict]:
